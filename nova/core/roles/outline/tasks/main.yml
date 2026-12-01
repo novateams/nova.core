@@ -14,9 +14,8 @@
       You are missing following variables:
 
       {% for variable in required_variables %}
-      {% if vars[variable] is defined %}
-      {% set evaluated = lookup('vars', variable) %}
-      {% if evaluated is ansible.builtin.falsy %}
+      {% if lookup('vars', variable) is defined %}
+      {% if lookup('vars', variable) is ansible.builtin.falsy %}
         - {{ variable }}
       {% endif %}
       {% else %}
