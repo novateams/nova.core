@@ -8,7 +8,7 @@
     image = "{{ runner.executor_image | default(gitlab_runner_docker_executor_image) }}"
     privileged = {{ runner.privileged | default(gitlab_runner_docker_privileged) | lower }}
     volumes = {{ runner.executor_volumes | default(gitlab_runner_docker_executor_volumes) }}
-    {% if runner.helper_image is ansible.builtin.truthy or gitlab_runner_docker_helper_image is ansible.builtin.truthy %}
+    {% if runner.helper_image | default('') is ansible.builtin.truthy or gitlab_runner_docker_helper_image is ansible.builtin.truthy %}
     helper_image = "{{ runner.helper_image | default(gitlab_runner_docker_helper_image) }}"
     {% endif %}
 {% if runner.allowed_privileged_services is defined %}

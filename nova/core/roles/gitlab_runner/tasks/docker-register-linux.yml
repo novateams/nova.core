@@ -12,7 +12,7 @@
     state: directory
     recurse: true
   loop:
-    - "{{ gitlab_runner_docker_config_folder }}/etc/gitlab-runner/{{ runner.name }}/"
+    - "{{ gitlab_runner_docker_config_folder }}/etc/gitlab-runner/{{ runner.name }}"
 
 ## Each runner needs its own register-script and template, if we want them with separate names etc..
 - name: Templating scripts for {{ runner.name }}..
@@ -21,6 +21,8 @@
     dest: "{{ item.dest }}"
     mode: "0644"
     lstrip_blocks: true
+  loop_control:
+    label: "{{ item.dest }}"
   loop:
     - src: docker/gitlab-runner-config.template.toml.j2
       dest: "{{ gitlab_runner_docker_config_folder }}/etc/gitlab-runner/{{ runner.name }}/gitlab-runner-config.template.toml"
