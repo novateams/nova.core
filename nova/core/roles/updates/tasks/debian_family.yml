@@ -30,19 +30,26 @@
   retries: 3
   delay: 3
 
-# Separate task for cleaning up packages to avoid issues
-- name: Cleaning up packages...
+- name: Including restore Python tasks... # noqa: no-handler
+  ansible.builtin.include_tasks: restore_python.yml
+  when: apt_updates.changed
+
+# Cleanup in separate taks until - https://github.com/ansible/ansible/issues/38791
+- name: Running apt autoremove...
   ansible.builtin.apt:
-    autoclean: true
     autoremove: true
   register: apt_cleanup
   until: not apt_cleanup.failed
   retries: 3
   delay: 3
 
-- name: Including restore Python tasks... # noqa: no-handler
-  ansible.builtin.include_tasks: restore_python.yml
-  when: apt_updates.changed
+- name: Running apt autoclean...
+  ansible.builtin.apt:
+    autoclean: true
+  register: apt_cleanup
+  until: not apt_cleanup.failed
+  retries: 3
+  delay: 3
 
 - name: Updating firmware...
   ansible.builtin.shell: |
