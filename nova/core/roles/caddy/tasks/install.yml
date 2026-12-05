@@ -65,7 +65,7 @@
         - name: Generating selfsigned private key...
           community.crypto.openssl_privatekey:
             path: "{{ caddy_self_signed_certificate_key_path }}"
-            curve: secp256r1
+            curve: secp384r1
             type: ECC
 
         - name: Generating selfsigned CSR...

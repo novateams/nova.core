@@ -24,7 +24,7 @@
     - name: Generating selfsigned private key...
       community.crypto.openssl_privatekey:
         path: "{{ providentia_builtin_reverse_proxy_tls_pregenerated_key }}"
-        curve: secp256r1
+        curve: secp384r1
         type: ECC
 
     - name: Generating selfsigned CSR...
