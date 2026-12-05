@@ -8,7 +8,7 @@
     remove_all: true
   when: snapshot_mode == 'clean-snap'
 
-- name: Removing snapshot...
+- name: Removing {{ snapshot_name | default(snapshots_vcenter_vm_info.guests[0].current_snapshot.name) | default('') }} snapshot...
   vmware.vmware.vm_snapshot:
     datacenter: "{{ datacenter }}"
     folder: "{{ folder }}"
@@ -24,7 +24,7 @@
     filter: "*_time"
 
 # This is to avoid overwriting existing snapshots with the same name since that's the default behavior of the vmware.vmware.vm_snapshot
-- name: Appending timestamp to snapshot name if it already exists...
+- name: Appending timestamp to an existing snapshot - {{ snapshot_name | default('') }}...
   ansible.builtin.set_fact:
     snapshot_name_with_timestamp: "{{ snapshot_name }}_{{ ansible_facts.date_time.iso8601 }}"
   when:
