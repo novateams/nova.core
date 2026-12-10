@@ -29,9 +29,3 @@
           {{ fqdn | default('NA') }}
           IPv4 - {{ vmip.stdout }}
           Connection - {{ vmip.stdout }}
-
-    - name: Restoring original connection variables...
-      ansible.builtin.set_fact:
-        ansible_host: "{{ connection_address }}"
-        ansible_user: "{{ ansible_deployer_username }}"
-        ansible_password: "{{ ansible_deployer_password | default(omit) }}"
