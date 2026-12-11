@@ -66,7 +66,7 @@ vm_description: |
   Inventory hostname: {{ inventory_hostname }}
   Configured on: {{ ansible_facts.date_time.iso8601 }}
   Configured by: {{ project_deployer_username | default('deployer_username_undefined') }}
-template_description: Created on {{ ansible_facts.date_time.iso8601 }}
+
 # Add a list of custom attributes to add to the VM
 # https://docs.ansible.com/ansible/latest/collections/community/vmware/vmware_guest_custom_attributes_module.html
 machine_operations_vsphere_custom_attributes: []
