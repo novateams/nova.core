@@ -170,7 +170,7 @@
             value: "TRUE"
         linked_clone: "{{ false if machine_operations_vsphere_content_library_name != {} else linked_clone_status }}"
         snapshot_src: "{{ linked_clone_snapshot_name if linked_clone_status and machine_operations_vsphere_content_library_name == {} else omit }}"
-        annotation: "{{ template_description if template else vm_description }}"
+        annotation: "{{ vm_description }}"
         vapp_properties: "{{ vapp_options }}"
       register: cloned_vmware_vm
 
@@ -271,4 +271,4 @@
         - name: Updating {{ custom_vm_name | default(vm_name) }} VM annotation...
           community.vmware.vmware_guest:
             name: "{{ custom_vm_name | default(vm_name) }}"
-            annotation: "{{ template_description if template else vm_description }}"
+            annotation: "{{ vm_description }}"
