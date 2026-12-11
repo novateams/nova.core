@@ -98,6 +98,9 @@ configure_networking_alpine_boot_wait_time: 60
 # Time in seconds to wait for the PanOS VM to boot before sending networking configuration commands
 configure_networking_panos_boot_wait_time: 60
 
+# Time in seconds to wait for the IOS VM to boot before sending networking configuration commands
+configure_networking_ios_boot_wait_time: 60
+
 ###########
 # Proxmox #
 ###########

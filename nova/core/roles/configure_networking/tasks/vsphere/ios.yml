@@ -1,0 +1,243 @@
+---
+- name: Configuring IOS MGMT interface...
+  delegate_to: localhost
+  become: false
+  block:
+    # Since the vSphere API can be quite unstable especially under load, we implement a rescue loop here
+    # to retry the network configuration up to 3 times before failing the task completely.
+    - name: Including network configuration tasks...
+      block:
+        - name: Configuring MGMT interface on fresh deploy...
+          when: fresh_deploy or reconfigure_network | bool
+          block:
+            - name: Waiting for {{ custom_vm_name | default(vm_name) }} to be ready for console input...
+              vmware.vmware.guest_info:
+                guest_name: "{{ custom_vm_name | default(vm_name) }}"
+                schema: vsphere
+                properties:
+                  - summary
+              register: ios_guest_info
+              until:
+                - ios_guest_info.guests[0].ip_address is defined
+                - ios_guest_info.guests[0].host_name | default('') is ansible.builtin.truthy
+                - ios_guest_info.guests[0].summary.quickStats.guestHeartbeatStatus | default('') == 'green'
+              retries: "{{ configure_networking_ios_boot_wait_time }}"
+              delay: 1
+
+            - name: Waiting extra 60 seconds for IOS to settle down...
+              ansible.builtin.wait_for:
+                timeout: 60
+
+            - name: Sending ENTER to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                keys_send:
+                  - ENTER
+
+            - name: Sending login command to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: login
+                keys_send:
+                  - ENTER
+
+            - name: Sending username to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: "{{ rest_api_credentials.user_name }}"
+                keys_send:
+                  - ENTER
+
+            - name: Sending password to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: "{{ rest_api_credentials.password }}"
+                keys_send:
+                  - ENTER
+
+            - name: Waiting for {{ custom_vm_name | default(vm_name) }} to log in...
+              ansible.builtin.wait_for:
+                timeout: 3
+
+            - name: Sending command to enter configuration mode to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: configure terminal
+                keys_send:
+                  - ENTER
+
+            - name: Entering interface configuration mode for connection interface...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: "interface GigabitEthernet{{ (interfaces | map(attribute='connection', default=false) | list).index(true) + 1 }}"
+                keys_send:
+                  - ENTER
+
+            - name: Sending command to set IP address for connection interface...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: >-
+                  {% if connection_address is ansible.utils.ipv4 %}
+                  ip address {{ connection_nic_ipv4 }} {{ connection_nic_ipv4_with_prefix | ansible.utils.ipaddr('netmask') }}
+                  {% elif connection_address is ansible.utils.ipv6 %}
+                  ipv6 address {{ connection_nic_ipv6_with_prefix }}
+                  {% elif connection_mode == "ipv4_dhcp" %}
+                  ip address dhcp
+                  {% elif connection_mode == "ipv6_dhcp" %}
+                  ipv6 address dhcp
+                  {% elif connection_mode == "ipv6_slaac" %}
+                  ipv6 address autoconfig
+                  {% endif %}
+                keys_send:
+                  - ENTER
+
+            - name: Enabling connection interface on {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: no shutdown
+                keys_send:
+                  - ENTER
+
+            - name: Exiting interface configuration mode on {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: exit
+                keys_send:
+                  - ENTER
+
+            - name: Enabling IPv6 routing on {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: ipv6 unicast-routing
+                keys_send:
+                  - ENTER
+
+            - name: Configuring connection interface GW for {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: >-
+                  {% if connection_address is ansible.utils.ipv4 %}
+                  ip route 0.0.0.0 0.0.0.0 {{ connection_nic_ipv4_gw }}
+                  {% elif connection_address is ansible.utils.ipv6 %}
+                  ipv6 route ::/0 {{ connection_nic_ipv6_gw }}
+                  {% endif %}
+                keys_send:
+                  - ENTER
+              when: connection_nic_ipv4_gw is ansible.builtin.truthy
+                or connection_nic_ipv6_gw is ansible.builtin.truthy
+
+            - name: Sending end command to {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: end
+                keys_send:
+                  - ENTER
+
+            - name: Saving configuration on {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: write memory
+                keys_send:
+                  - ENTER
+
+            - name: Detecting DHCP address for {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_info:
+                datacenter: "{{ datacenter }}"
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                folder: "{{ folder }}"
+                properties:
+                  - guest.ipAddress
+                schema: vsphere
+              delegate_to: localhost
+              become: false
+              register: detect_dhcp
+              until:
+                - detect_dhcp.instance.guest.ipAddress != none
+                - detect_dhcp.instance.guest.ipAddress != "0.0.0.0"
+                - not (detect_dhcp.instance.guest.ipAddress | regex_search('169.254.*')) # Protection against APIPA address
+                - not (detect_dhcp.instance.guest.ipAddress | ansible.utils.ipv6) # Protection against IPv6 link-local address
+              retries: 60
+              delay: 5
+              when: connection_mode in ['ipv6_dhcp', 'ipv6_slaac']
+
+            - name: Waiting for the network to be configured...
+              ansible.builtin.wait_for:
+                host: "{{ detect_dhcp.instance.guest.ipAddress | default(connection_address) }}"
+                port: 22
+                timeout: 30
+
+            - name: Exiting cli on {{ custom_vm_name | default(vm_name) }}...
+              community.vmware.vmware_guest_sendkey:
+                name: "{{ custom_vm_name | default(vm_name) }}"
+                string_send: exit
+                keys_send:
+                  - ENTER
+
+      rescue:
+        - name: NETWORK CONFIGURATION ERROR
+          ansible.builtin.fail:
+            msg: |
+              Network configuration has failed {{ configure_networking_rescue_count | default(0) }} times.
+              Check the errors above and {{ inventory_hostname }} host logs for more details.
+          when: configure_networking_rescue_count | default(0) | int == 3
+
+        - name: Setting rescue loop count to {{ configure_networking_rescue_count | default(0) | int + 1 }}/3...
+          ansible.builtin.set_fact:
+            configure_networking_rescue_count: "{{ configure_networking_rescue_count | default(0) | int + 1 }}"
+
+        - name: Sending enter to {{ custom_vm_name | default(vm_name) }}...
+          community.vmware.vmware_guest_sendkey:
+            name: "{{ custom_vm_name | default(vm_name) }}"
+            keys_send:
+              - ENTER
+
+        - name: Sending 1/3 exit command to {{ custom_vm_name | default(vm_name) }}...
+          community.vmware.vmware_guest_sendkey:
+            name: "{{ custom_vm_name | default(vm_name) }}"
+            string_send: exit
+            keys_send:
+              - ENTER
+
+        - name: Sending 2/3 exit command to {{ custom_vm_name | default(vm_name) }}...
+          community.vmware.vmware_guest_sendkey:
+            name: "{{ custom_vm_name | default(vm_name) }}"
+            string_send: exit
+            keys_send:
+              - ENTER
+
+        - name: Sending 3/3 exit command to {{ custom_vm_name | default(vm_name) }}...
+          community.vmware.vmware_guest_sendkey:
+            name: "{{ custom_vm_name | default(vm_name) }}"
+            string_send: exit
+            keys_send:
+              - ENTER
+
+        - name: Re-including vSphere network configuration tasks...
+          ansible.builtin.include_tasks: main.yml
+
+- name: Setting connection facts for {{ custom_vm_name | default(vm_name) }}...
+  ansible.builtin.set_fact:
+    ansible_host: "{{ connection_address }}"
+    ansible_user: "{{ rest_api_credentials.user_name }}"
+    ansible_password: "{{ rest_api_credentials.password }}"
+
+- name: Configuring following interfaces...
+  cisco.ios.ios_l3_interfaces:
+    config: "{{ (lookup('ansible.builtin.template', 'ios_interfaces.yml') | from_yaml) }}"
+
+- name: Configuring default routes...
+  cisco.ios.ios_static_routes:
+    config:
+      - address_families:
+          - afi: "{{ 'ipv4' if item.gateway is ansible.utils.ipv4 else 'ipv6' }}"
+            routes:
+              - dest: "{{ '0.0.0.0/0' if item.gateway is ansible.utils.ipv4 else '::/0' }}"
+                next_hops:
+                  - forward_router_address: "{{ item.gateway }}"
+  loop: "{{ interfaces | map(attribute='addresses') | flatten | selectattr('gateway') | list }}"
+  loop_control:
+    label: "{{ item.gateway }}"
+
+- name: Configuring DNS servers...
+  cisco.ios.ios_system:
+    name_servers: "{{ dns_servers }}"
