@@ -1,0 +1,22 @@
+#jinja2: lstrip_blocks: True, trim_blocks: True
+
+{% for iface in interfaces %}
+{% set ipv4 = iface.addresses | selectattr('mode', 'equalto', 'ipv4_static') | map(attribute='address') | list %}
+{% set ipv6 = iface.addresses | selectattr('mode', 'equalto', 'ipv6_static') | map(attribute='address') | list %}
+- name: GigabitEthernet{{ loop.index }}
+  {% if ipv4 %}
+  ipv4:
+    {% for address in ipv4 %}
+    - address: "{{ address }}"
+      {% if not loop.first %}
+      secondary: true
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if ipv6 %}
+  ipv6:
+    {% for address in ipv6 %}
+    - address: "{{ address }}"
+    {% endfor %}
+  {% endif %}
+{% endfor %}
