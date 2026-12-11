@@ -1,16 +1,15 @@
 ---
-- name: Configuring hostname...
+- name: Configuring hostname and domain...
   cisco.ios.ios_system:
     hostname: "{{ hostname }}"
     domain_name: "{{ custom_domain | default(domain) }}"
     domain_search: "{{ dns_search }}"
     lookup_enabled: true
-    name_servers: "{{ dns_servers }}"
 
-- name: Setting NTP time...
+- name: Configuring NTP...
   cisco.ios.ios_ntp_global:
     config: "{{ cisco_ios_ntp_config }}"
 
-- name: Save config
+- name: Saving config...
   cisco.ios.ios_command:
     commands: write memory

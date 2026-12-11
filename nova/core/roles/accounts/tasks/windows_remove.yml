@@ -4,6 +4,7 @@
     Get-ChildItem -Path C:\Users -Directory | Where-Object { Test-Path (Join-Path $_.FullName ".created") }
     | Select-Object -ExpandProperty Name
   register: user_profiles
+  changed_when: false
 
 - name: Getting and removing stale local accounts...
   when:

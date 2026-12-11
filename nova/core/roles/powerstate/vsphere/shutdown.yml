@@ -6,3 +6,15 @@
     state: shutdown-guest
   retries: "{{ (powerstate_agent_info_timeout if powerstate_agent_info_timeout >= 2 else 2) // 2 }}"
   delay: 2
+  when: ansible_network_os | default('') != 'cisco.ios.ios'
+
+# Cisco IOS does not have shutdown feature, only poweroff is available
+- name: Powering off {{ custom_vm_name | default(vm_name) }}...
+  vmware.vmware.vm_powerstate:
+    name: "{{ custom_vm_name | default(vm_name) }}"
+    datacenter: "{{ datacenter }}"
+    state: powered-off
+    force: true
+  retries: "{{ (powerstate_agent_info_timeout if powerstate_agent_info_timeout >= 2 else 2) // 2 }}"
+  delay: 2
+  when: ansible_network_os | default('') == 'cisco.ios.ios'
