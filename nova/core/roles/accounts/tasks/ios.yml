@@ -1,25 +1,28 @@
 ---
-- name: Create admin users...
-  cisco.ios.ios_config:
-    lines: username {{ item.username }} privilege {{ item.cisco_privilege | default(15)
-      }} algorithm-type scrypt secret {{ item.password }}
-  no_log: true
+- name: Creating following users...
+  cisco.ios.ios_user:
+    name: "{{ item.username }}"
+    configured_password: "{{ item.password }}"
+    privilege: "{{ item.cisco_privilege | default(15) }}"
+    update_password: "{{ item.update_password | default('always') }}" # always or on_create
+    state: present
   loop: "{{ admin_accounts_with_password }}"
   loop_control:
     label: "{{ item.username }}"
 
-- name: Assign SSH keys...
-  cisco.ios.ios_user:
-    name: "{{ item.username }}"
-    sshkey: "{{ item.ssh_key.split(' ')[1] }}"
-    state: present
-    update_password: "{{ item.update_password | default('always') }}" # always or on_create
-  no_log: true
+# Using key-string since cisco.ios.ios_user always sets the key-hash type to ssh-rsa
+- name: Assigning SSH keys for...
+  cisco.ios.ios_config:
+    parents:
+      - ip ssh pubkey-chain
+      - username {{ item.username }}
+      - key-string
+    lines: "{{ item.ssh_key.split(' ')[1] }}"
   loop: "{{ admin_accounts_with_password }}"
   loop_control:
     label: "{{ item.username }}"
   when: item.ssh_key is defined
 
-- name: Save config...
+- name: Saving config...
   cisco.ios.ios_command:
     commands: write memory
