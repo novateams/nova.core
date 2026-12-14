@@ -1,4 +1,12 @@
 ---
+- name: Installing Tuoni prerequisites...
+  ansible.builtin.package:
+    name:
+      - git
+      - python3-pexpect
+    state: present
+    update_cache: true
+
 - name: Downloading Tuoni installer...
   ansible.builtin.get_url:
     url: https://tuoni.sh
@@ -12,21 +20,32 @@
     scope: global
     add_mode: add
   become: true
-  become_user: "{{ 'root' if tuoni_install_as_root else ansible_user }}"
+  become_user: "{{ ansible_user }}"
 
+# Expect is used to in case the installer prompts for the sudo password
 - name: Installing Tuoni...
-  ansible.builtin.shell: |
-    export SILENT=1
-    {{ 'export TUONI_USERNAME=' + tuoni_username if tuoni_username != {} else '' }}
-    {{ 'export TUONI_PASSWORD=' + tuoni_password if tuoni_password != {} else '' }}
-    {{ 'export TUONI_VERSION=' + tuoni_version if tuoni_version != {} else '' }}
-    {{ 'export TUONI_BRANCH=' + tuoni_branch if tuoni_branch != {} else '' }}
-    {{ 'export TUONI_CONTAINER_REPO=' + tuoni_container_repo if tuoni_container_repo != {} else '' }}
-    {{ 'export TUONI_DOCKER_IPV6_ENABLED=' + (tuoni_docker_ipv6_enabled | string) if tuoni_docker_ipv6_enabled != {} else '' }}
-    {{ '' if tuoni_update_on_deploy else 'NO_UPDATE=1' }} /tmp/tuoni.sh
+  ansible.builtin.expect:
+    command: /tmp/tuoni.sh
+    responses:
+      TUONI_SUDO_PASSWORD: "{{ ansible_become_password }}"
+    timeout: 900
+  environment: "{{ tuoni_install_env | dict2items | rejectattr('value', 'eq', {}) | items2dict }}"
+  vars:
+    tuoni_install_env:
+      SUDO_PROMPT: "TUONI_SUDO_PASSWORD:"
+      COMPOSE_ANSI: never
+      COMPOSE_PROGRESS: quiet
+      SILENT: "1"
+      TUONI_USERNAME: "{{ tuoni_username }}"
+      TUONI_PASSWORD: "{{ tuoni_password }}"
+      TUONI_VERSION: "{{ tuoni_version }}"
+      TUONI_BRANCH: "{{ tuoni_branch }}"
+      TUONI_CONTAINER_REPO: "{{ tuoni_container_repo }}"
+      TUONI_DOCKER_IPV6_ENABLED: "{{ tuoni_docker_ipv6_enabled | string if tuoni_docker_ipv6_enabled != {} else {} }}"
+      NO_UPDATE: "{{ {} if tuoni_update_on_deploy else '1' }}"
   changed_when: true
   become: true
-  become_user: "{{ 'root' if tuoni_install_as_root else ansible_user }}"
+  become_user: "{{ ansible_user }}"
 
 - name: Including Tuoni plugins tasks...
   ansible.builtin.include_tasks: plugins.yml
