@@ -140,31 +140,38 @@
                 keys_send:
                   - ENTER
 
+            - name: Getting the time...
+              ansible.builtin.setup:
+                filter: "*_time"
+              register: current_time
+
             - name: Detecting DHCP address for {{ custom_vm_name | default(vm_name) }}...
               community.vmware.vmware_guest_info:
                 datacenter: "{{ datacenter }}"
                 name: "{{ custom_vm_name | default(vm_name) }}"
                 folder: "{{ folder }}"
                 properties:
-                  - guest.ipAddress
+                  - guest
+                  - summary
                 schema: vsphere
-              delegate_to: localhost
-              become: false
               register: detect_dhcp
               until:
                 - detect_dhcp.instance.guest.ipAddress != none
                 - detect_dhcp.instance.guest.ipAddress != "0.0.0.0"
                 - not (detect_dhcp.instance.guest.ipAddress | regex_search('169.254.*')) # Protection against APIPA address
                 - not (detect_dhcp.instance.guest.ipAddress | ansible.utils.ipv6) # Protection against IPv6 link-local address
+
+                # Waiting of the default time of 60 to allow VMtools to update the guest IP address
+                - (now().timestamp() - current_time.ansible_facts.ansible_date_time.epoch | int) > 61
               retries: 60
               delay: 5
-              when: connection_mode in ['ipv6_dhcp', 'ipv6_slaac']
+              when: connection_mode in ['ipv4_dhcp', 'ipv6_dhcp', 'ipv6_slaac']
 
             - name: Waiting for the network to be configured...
               ansible.builtin.wait_for:
                 host: "{{ detect_dhcp.instance.guest.ipAddress | default(connection_address) }}"
                 port: 22
-                timeout: 30
+                timeout: 60
 
             - name: Exiting cli on {{ custom_vm_name | default(vm_name) }}...
               community.vmware.vmware_guest_sendkey:
@@ -217,7 +224,7 @@
 
 - name: Setting connection facts for {{ custom_vm_name | default(vm_name) }}...
   ansible.builtin.set_fact:
-    ansible_host: "{{ connection_address }}"
+    ansible_host: "{{ detect_dhcp.instance.guest.ipAddress | default(connection_address) }}"
     ansible_user: "{{ rest_api_credentials.user_name }}"
     ansible_password: "{{ rest_api_credentials.password }}"
 

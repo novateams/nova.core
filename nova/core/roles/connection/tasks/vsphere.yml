@@ -5,6 +5,11 @@
   become: false
   delegate_to: localhost
   block:
+    - name: Getting the time...
+      ansible.builtin.setup:
+        filter: "*_time"
+      register: current_time
+
     - name: Detecting DHCP address for {{ custom_vm_name | default(vm_name) }}...
       community.vmware.vmware_guest_info:
         datacenter: "{{ datacenter }}"
@@ -22,9 +27,8 @@
         - not (detect_dhcp.instance.guest.ipAddress | regex_search('169.254.*')) # Protection against APIPA address
         - not (detect_dhcp.instance.guest.ipAddress | ansible.utils.ipv6) # Protection against IPv6 link-local address
 
-        # To avoid detecting IP before the OS is fully booted and VMware tools are running
-        # Otherwise, in some cases, the incorrect IP can be detected
-        - detect_dhcp.instance.summary.quickStats.uptimeSeconds > 60
+        # Waiting of the default time of 60 to allow VMtools to update the guest IP address
+        - (now().timestamp() - current_time.ansible_facts.ansible_date_time.epoch | int) > 61
       retries: 30
       delay: 10
 
